@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Configuración · ALL IN</title>
+  <link rel="icon" href="icons/icon48.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="options">
+  <h1>Configuración</h1>
+
+  <section>
+    <h2>1. Conexión con Google</h2>
+    <p>Copia esta dirección en Google Cloud, en <b>URI de redireccionamiento autorizados</b> de tu ID de cliente:</p>
+    <p class="copy"><code id="redirect"></code> <button id="copyRedirect" type="button">Copiar</button></p>
+    <label for="clientId">ID de cliente de Google (termina en <code>.apps.googleusercontent.com</code>)</label>
+    <div class="line">
+      <input id="clientId" type="text" spellcheck="false" placeholder="1234567890-abc.apps.googleusercontent.com">
+      <button id="saveClient" type="button">Guardar</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Tus cuentas</h2>
+    <p class="muted">Pulsa «Añadir cuenta» una vez por cada cuenta Gmail y elige la cuenta en la ventana de Google.</p>
+    <ul id="accounts" class="accounts"></ul>
+    <button id="add" type="button">＋ Añadir cuenta</button>
+  </section>
+
+  <section>
+    <h2>3. Actualización</h2>
+    <label for="refreshMinutes">Actualizar la lista cada</label>
+    <div class="line">
+      <input id="refreshMinutes" type="number" min="1" max="120" style="width:6em"> minutos
+    </div>
+  </section>
+
+  <p id="msg" class="msg" role="status"></p>
+  <p><a href="inbox.html">→ Ir a ALL IN</a></p>
+  <p class="muted" id="version"></p>
+
+  <script src="lib.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

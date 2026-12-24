@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>ALL IN</title>
+  <link rel="icon" href="icons/icon48.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>ALL IN</h1>
+    <input id="search" type="search" placeholder="Filtrar los recibidos, o Enter para buscar en todas las cuentas" aria-label="Buscar">
+    <button id="searchAll" type="button" title="Buscar en todo el correo de todas tus cuentas">🔍 Buscar en todas</button>
+    <button id="refresh" type="button" title="Actualizar">↻ Actualizar</button>
+    <a href="options.html" class="btn" target="_blank">⚙ Configuración</a>
+  </header>
+  <nav id="chips" class="chips" aria-label="Cuentas"></nav>
+  <div id="notices"></div>
+  <div id="searchBar" class="searchbar" hidden>
+    <span id="searchLabel"></span>
+    <button id="exitSearch" type="button">✕ Volver a los recibidos</button>
+  </div>
+  <main>
+    <div class="bulk" id="bulk">
+      <label class="selall"><input type="checkbox" id="selectAll"> <span id="selCount">Seleccionar todo</span></label>
+      <button id="actRead" type="button" disabled>✓ Marcar como leído</button>
+      <button id="actArchive" type="button" disabled>🗄 Archivar</button>
+    </div>
+    <ul id="list" class="list"></ul>
+    <p id="empty" class="muted" hidden></p>
+    <div class="more"><button id="more" type="button" hidden>Cargar más</button></div>
+  </main>
+  <footer class="muted" id="status"></footer>
+  <script src="lib.js"></script>
+  <script src="inbox.js"></script>
+</body>
+</html>

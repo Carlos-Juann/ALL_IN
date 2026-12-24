@@ -1,0 +1,13 @@
+{
+  "addons": {
+    "todos-los-recibidos@carlonchis.local": {
+      "updates": [
+        {
+          "version": "0.261224.3",
+          "update_link": "https://raw.githubusercontent.com/Carlos-Juann/ALL_IN/main/dist/all-in-0.261224.3.xpi",
+          "update_hash": "sha256:8ea320cfc95365c0b13fd1ec47aa001734ae2f316a892f341dc4c3e4dd361880"
+        }
+      ]
+    }
+  }
+}

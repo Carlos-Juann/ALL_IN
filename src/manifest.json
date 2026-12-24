@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "ALL IN",
+  "version": "0.261224.3",
+  "description": "Ve los recibidos de todas tus cuentas Gmail en una sola lista, con un color por cuenta.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "todos-los-recibidos@carlonchis.local",
+      "strict_min_version": "115.0",
+      "update_url": "https://raw.githubusercontent.com/Carlos-Juann/ALL_IN/main/updates.json"
+    }
+  },
+  "permissions": [
+    "identity",
+    "storage",
+    "tabs",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://gmail.googleapis.com/*",
+    "https://www.googleapis.com/*"
+  ],
+  "background": {
+    "scripts": [
+      "lib.js",
+      "background.js"
+    ]
+  },
+  "action": {
+    "default_title": "ALL IN",
+    "default_icon": {
+      "48": "icons/icon48.png",
+      "96": "icons/icon96.png"
+    }
+  },
+  "icons": {
+    "48": "icons/icon48.png",
+    "96": "icons/icon96.png"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
+}
