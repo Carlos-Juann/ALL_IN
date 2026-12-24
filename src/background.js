@@ -122,3 +122,6 @@ async function paintIcon(color) {
   }
   await browser.action.setIcon({ imageData });
 }
+
+// Cuando Waterfox ha descargado una versión nueva, se aplica al momento.
+browser.runtime.onUpdateAvailable.addListener(() => browser.runtime.reload());

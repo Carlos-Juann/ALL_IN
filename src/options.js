@@ -86,7 +86,8 @@ async function move(idx, dir) {
 async function init() {
   settings = await loadSettings();
   $("redirect").textContent = redirectUrl();
-  $("version").textContent = "Versión " + browser.runtime.getManifest().version;
+  $("version").textContent = "Tienes la versión " + browser.runtime.getManifest().version;
+  $("checkUpdate").onclick = checkForUpdate;
   $("clientId").value = settings.clientId;
   $("refreshMinutes").value = settings.refreshMinutes;
   renderAccounts();
@@ -121,3 +122,27 @@ async function init() {
 }
 
 init();
+
+// Pide a Waterfox que busque una versión nueva solo de ALL IN. Si la hay, la
+// descarga e instala él mismo (no hace falta bajar ningún archivo) y la
+// extensión se reinicia, así que esta pestaña se cerrará.
+async function checkForUpdate() {
+  const b = $("checkUpdate"), out = $("updateMsg");
+  b.disabled = true;
+  out.textContent = "Buscando…";
+  try {
+    const r = await browser.runtime.requestUpdateCheck();
+    const status = Array.isArray(r) ? r[0] : (r && r.status);
+    const version = Array.isArray(r) ? r[1] && r[1].version : r && r.version;
+    if (status === "update_available") {
+      out.textContent = "Instalando la versión " + version + "… Esta pestaña se cerrará sola cuando termine.";
+      return;
+    }
+    out.textContent = status === "throttled"
+      ? "Waterfox pide esperar un poco antes de volver a buscar. Inténtalo en unos minutos."
+      : "Ya tienes la última versión.";
+  } catch (e) {
+    out.textContent = "No se pudo buscar: " + e.message;
+  }
+  b.disabled = false;
+}
