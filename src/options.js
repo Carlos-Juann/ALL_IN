@@ -61,6 +61,7 @@ function renderAccounts() {
     const del = button("Quitar", "Quitar esta cuenta", async () => {
       settings.accounts.splice(idx, 1);
       await forgetToken(acc.email);
+      await markNeedsLogin(acc.email, false);
       await saveSettings(settings);
       renderAccounts();
     });
@@ -88,6 +89,7 @@ async function init() {
   $("redirect").textContent = redirectUrl();
   $("version").textContent = "Tienes la versión " + browser.runtime.getManifest().version;
   $("checkUpdate").onclick = checkForUpdate;
+  showAuthLog();
   $("clientId").value = settings.clientId;
   $("refreshMinutes").value = settings.refreshMinutes;
   renderAccounts();
@@ -145,4 +147,19 @@ async function checkForUpdate() {
     out.textContent = "No se pudo buscar: " + e.message;
   }
   b.disabled = false;
+}
+
+// Registro de las últimas conexiones con Google, para diagnosticar problemas.
+async function showAuthLog() {
+  const { authLog: log = [] } = await browser.storage.local.get("authLog");
+  const pre = $("authLog");
+  pre.textContent = log.length ? log.slice().reverse().map(e =>
+    new Date(e.t).toLocaleString("es") + "  " + e.email + "  " +
+    (e.interactive ? "Reconectar" : "automático") + "  →  " + e.result +
+    (e.where ? "  (" + e.where.replace(/^\//, "") + ")" : "")).join("\n")
+    : "Sin registros todavía.";
+  $("copyLog").onclick = async () => {
+    await navigator.clipboard.writeText(pre.textContent);
+    msg("Registro copiado.");
+  };
 }

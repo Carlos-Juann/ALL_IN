@@ -109,3 +109,4 @@ footer { padding: 0 20px 20px; font-size: 12px; }
   background: color-mix(in srgb, #1a73e8 12%, var(--surface)); border-left: 4px solid #1a73e8; }
 .searchbar[hidden] { display: none; }
 .searchbar span { flex: 1; }
+.log { max-height: 220px; overflow: auto; padding: 8px; border-radius: 6px; background: var(--bg); font-size: 12px; white-space: pre-wrap; }

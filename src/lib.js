@@ -10,7 +10,9 @@ const SCOPES = ["openid", "email", "profile", GMAIL_SCOPE].join(" ");
 // Sin él, Gmail responde 403 a todo.
 class MissingScopeError extends Error {
   constructor() {
-    super("Falta el permiso de Gmail. Pulsa Reconectar y, en la ventana de Google, marca la casilla de Gmail.");
+    super();
+    this.code = "missing_scope";
+    this.message = ("Falta el permiso de Gmail. Pulsa Reconectar y, en la ventana de Google, marca la casilla de Gmail.");
   }
 }
 
@@ -61,11 +63,37 @@ function redirectUrl() {
   return browser.identity.getRedirectURL();
 }
 
+// Una sola ventana de Google a la vez en TODA la extensión (lista, configuración
+// y revisión en segundo plano). navigator.locks se comparte entre todas sus páginas.
 let authChain = Promise.resolve();
 function serialAuth(fn) {
+  if (navigator.locks) return navigator.locks.request("allin-auth", fn);
   const run = authChain.then(fn, fn);
   authChain = run.catch(() => {});
   return run;
+}
+
+// ---------- Cuentas que necesitan Reconectar ----------
+// Si Google ya dijo que hace falta volver a dar permiso, no se reintenta en
+// silencio (esas ventanas ocultas chocaban con la de Reconectar).
+const needKey = email => "needLogin:" + email;
+const LOGIN_ERRORS = /interaction_required|consent_required|login_required|access_denied|account_selection_required|invalid_grant|missing_scope/;
+
+async function markNeedsLogin(email, flag) {
+  if (flag) await browser.storage.local.set({ [needKey(email)]: Date.now() });
+  else await browser.storage.local.remove(needKey(email));
+}
+async function needsLogin(email) {
+  return Boolean((await browser.storage.local.get(needKey(email)))[needKey(email)]);
+}
+
+// ---------- Registro de conexiones (para diagnosticar) ----------
+async function authLog(email, interactive, result) {
+  try {
+    const { authLog: log = [] } = await browser.storage.local.get("authLog");
+    log.push({ t: Date.now(), email, interactive, result: String(result).slice(0, 160), where: location.pathname });
+    await browser.storage.local.set({ authLog: log.slice(-40) });
+  } catch (e) { /* el registro nunca debe romper nada */ }
 }
 
 async function runAuthFlow(clientId, { interactive, loginHint }) {
@@ -108,6 +136,7 @@ async function addAccountInteractive(settings) {
   const { accessToken, expiresIn } = await runAuthFlow(settings.clientId, { interactive: true });
   const p = await fetchProfile(accessToken);
   await storeToken(p.email, accessToken, expiresIn);
+  await markNeedsLogin(p.email, false);
   const existing = settings.accounts.find(a => a.email === p.email);
   if (existing) {
     existing.name = p.name || existing.name;
@@ -140,11 +169,14 @@ async function getToken(settings, email, { interactive = false } = {}) {
 }
 
 async function requestToken(settings, email, interactive) {
+  if (!interactive && await needsLogin(email)) throw new NeedsLoginError(email);
   try {
     const { accessToken, expiresIn } = await runAuthFlow(settings.clientId, { interactive, loginHint: email });
     const p = await fetchProfile(accessToken);
     if (p.email !== email) throw new Error("Se eligió otra cuenta (" + p.email + ")");
     await storeToken(email, accessToken, expiresIn);
+    await markNeedsLogin(email, false);
+    await authLog(email, interactive, "ok");
     // Refresca nombre y foto por si cambiaron.
     const acc = settings.accounts.find(a => a.email === email);
     if (acc && (acc.picture !== p.picture || acc.name !== p.name)) {
@@ -154,6 +186,8 @@ async function requestToken(settings, email, interactive) {
     }
     return accessToken;
   } catch (e) {
+    await authLog(email, interactive, e.code || e.message);
+    if (LOGIN_ERRORS.test(e.code || e.message)) await markNeedsLogin(email, true);
     if (!interactive) throw new NeedsLoginError(email, e instanceof MissingScopeError ? e.message : null);
     throw e;
   }
@@ -182,6 +216,7 @@ async function gmail(settings, email, path, body) {
     } catch (e) { /* respuesta sin JSON */ }
     if (r.status === 403 && /SCOPE_INSUFFICIENT|insufficient/i.test(detail)) {
       await forgetToken(email);
+      await markNeedsLogin(email, true);
       throw new NeedsLoginError(email, new MissingScopeError().message);
     }
     throw new Error("Gmail respondió " + r.status + (detail ? " (" + detail + ")" : ""));

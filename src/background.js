@@ -44,8 +44,19 @@ async function setupAlarm() {
 
 browser.alarms.onAlarm.addListener(a => { if (a.name === "check") checkUnread(); });
 
+// Solo se vuelve a revisar si cambian las cuentas, sus colores o el intervalo.
+// (Antes cualquier cambio, como una foto nueva tras Reconectar, lanzaba una
+// revisión que abría ventanas ocultas de Google justo mientras reconectabas.)
+const essentials = st => JSON.stringify(st ? [st.refreshMinutes, st.clientId,
+  (st.accounts || []).map(a => [a.email, a.enabled, a.color])] : null);
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.settings) { setupAlarm(); checkUnread(); }
+  if (area !== "local") return;
+  if (changes.settings && essentials(changes.settings.oldValue) !== essentials(changes.settings.newValue)) {
+    setupAlarm();
+    checkUnread();
+  }
+  // Al reconectar una cuenta, actualiza el icono (quita el "!").
+  if (Object.keys(changes).some(k => k.startsWith("needLogin:") && !("newValue" in changes[k]))) checkUnread();
 });
 
 // La pestaña de la lista avisa cuando se actualiza.
