@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sintaxis de los scripts
+        run: for f in src/*.js; do node --check "$f"; done
+      - name: Pruebas
+        run: node --test tests/*.test.js
+      - name: Revisión de la extensión (web-ext lint)
+        run: npx --yes web-ext@8 lint --source-dir src --self-hosted --warnings-as-errors=false
