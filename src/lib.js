@@ -9,9 +9,14 @@ const SCOPES = ["openid", "email", "profile", GMAIL_SCOPE].join(" ");
 // Google deja desmarcar el permiso de Gmail en la ventana de acceso.
 // Sin él, Gmail responde 403 a todo.
 class MissingScopeError extends Error {
-  constructor() {
+  constructor(granted = "", accessToken = null, expiresIn = null) {
     super();
     this.code = "missing_scope";
+    // Permisos que Google dice haber dado (sin tokens), para el registro.
+    this.granted = String(granted).split(/\s+/).filter(Boolean)
+      .map(x => x.replace("https://www.googleapis.com/auth/", "")).join(" ");
+    this.accessToken = accessToken; // nunca se guarda ni se registra
+    this.expiresIn = expiresIn;
     this.message = ("Falta el permiso de Gmail. Pulsa Reconectar y, en la ventana de Google, marca la casilla de Gmail.");
   }
 }
@@ -119,7 +124,8 @@ async function runAuthFlow(clientId, { interactive, loginHint, scope = SCOPES })
   if (hash.get("error")) throw new Error(hash.get("error"));
   if (hash.get("state") !== state) throw new Error("Respuesta de Google no válida (state).");
   const granted = hash.get("scope");
-  if (granted && !granted.split(/\s+/).includes(GMAIL_SCOPE)) throw new MissingScopeError();
+  if (granted && !granted.split(/\s+/).includes(GMAIL_SCOPE))
+    throw new MissingScopeError(granted, hash.get("access_token"), hash.get("expires_in"));
   return { accessToken: hash.get("access_token"), expiresIn: hash.get("expires_in") };
 }
 
@@ -172,6 +178,15 @@ async function getToken(settings, email, { interactive = false } = {}) {
 // Gmail puede quedar sin marcar (pasó con todas las cuentas el 31/12). En ese
 // caso se abre al momento una segunda ventana que pide solo el permiso de
 // Gmail, que Google muestra sin casillas.
+async function gmailWorks(accessToken) {
+  try {
+    const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/labels/INBOX", {
+      headers: { Authorization: "Bearer " + accessToken }
+    });
+    return r.ok;
+  } catch (e) { return false; }
+}
+
 async function interactiveOrSilent(settings, email, interactive) {
   const opts = { interactive, loginHint: email };
   if (!interactive) return runAuthFlow(settings.clientId, opts);
@@ -179,7 +194,14 @@ async function interactiveOrSilent(settings, email, interactive) {
     return await runAuthFlow(settings.clientId, opts);
   } catch (e) {
     if (!(e instanceof MissingScopeError)) throw e;
-    await authLog(email, true, "missing_scope: se pide solo el permiso de Gmail");
+    // 1) Puede que la lista de permisos venga incompleta pero el acceso sí
+    //    tenga Gmail: se comprueba con una consulta mínima a Gmail.
+    if (e.accessToken && await gmailWorks(e.accessToken)) {
+      await authLog(email, true, "missing_scope en la lista (" + e.granted + "), pero Gmail responde: ok");
+      return { accessToken: e.accessToken, expiresIn: e.expiresIn };
+    }
+    // 2) Si no, una segunda ventana que pide solo el permiso de Gmail.
+    await authLog(email, true, "missing_scope (" + e.granted + "): se pide solo el permiso de Gmail");
     return runAuthFlow(settings.clientId, { ...opts, scope: GMAIL_SCOPE });
   }
 }
