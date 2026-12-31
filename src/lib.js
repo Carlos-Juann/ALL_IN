@@ -9,9 +9,14 @@ const SCOPES = ["openid", "email", "profile", GMAIL_SCOPE].join(" ");
 // Google deja desmarcar el permiso de Gmail en la ventana de acceso.
 // Sin él, Gmail responde 403 a todo.
 class MissingScopeError extends Error {
-  constructor() {
+  constructor(granted = "", accessToken = null, expiresIn = null) {
     super();
     this.code = "missing_scope";
+    // Permisos que Google dice haber dado (sin tokens), para el registro.
+    this.granted = String(granted).split(/\s+/).filter(Boolean)
+      .map(x => x.replace("https://www.googleapis.com/auth/", "")).join(" ");
+    this.accessToken = accessToken; // nunca se guarda ni se registra
+    this.expiresIn = expiresIn;
     this.message = ("Falta el permiso de Gmail. Pulsa Reconectar y, en la ventana de Google, marca la casilla de Gmail.");
   }
 }
@@ -96,14 +101,14 @@ async function authLog(email, interactive, result) {
   } catch (e) { /* el registro nunca debe romper nada */ }
 }
 
-async function runAuthFlow(clientId, { interactive, loginHint }) {
+async function runAuthFlow(clientId, { interactive, loginHint, scope = SCOPES }) {
   if (!clientId) throw new Error("Falta el ID de cliente de Google. Ponlo en la configuración.");
   const state = crypto.randomUUID();
   const params = new URLSearchParams({
     client_id: clientId,
     response_type: "token",
     redirect_uri: redirectUrl(),
-    scope: SCOPES,
+    scope,
     include_granted_scopes: "true",
     state
   });
@@ -118,8 +123,9 @@ async function runAuthFlow(clientId, { interactive, loginHint }) {
   const hash = new URLSearchParams(new URL(result).hash.slice(1));
   if (hash.get("error")) throw new Error(hash.get("error"));
   if (hash.get("state") !== state) throw new Error("Respuesta de Google no válida (state).");
-  const scope = hash.get("scope");
-  if (scope && !scope.split(/\s+/).includes(GMAIL_SCOPE)) throw new MissingScopeError();
+  const granted = hash.get("scope");
+  if (granted && !granted.split(/\s+/).includes(GMAIL_SCOPE))
+    throw new MissingScopeError(granted, hash.get("access_token"), hash.get("expires_in"));
   return { accessToken: hash.get("access_token"), expiresIn: hash.get("expires_in") };
 }
 
@@ -168,10 +174,42 @@ async function getToken(settings, email, { interactive = false } = {}) {
   return requestToken(settings, email, true);
 }
 
+// En la ventana de Reconectar, Google pide los permisos con casillas y la de
+// Gmail puede quedar sin marcar (pasó con todas las cuentas el 31/12). En ese
+// caso se abre al momento una segunda ventana que pide solo el permiso de
+// Gmail, que Google muestra sin casillas.
+async function gmailWorks(accessToken) {
+  try {
+    const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/labels/INBOX", {
+      headers: { Authorization: "Bearer " + accessToken }
+    });
+    return r.ok;
+  } catch (e) { return false; }
+}
+
+async function interactiveOrSilent(settings, email, interactive) {
+  const opts = { interactive, loginHint: email };
+  if (!interactive) return runAuthFlow(settings.clientId, opts);
+  try {
+    return await runAuthFlow(settings.clientId, opts);
+  } catch (e) {
+    if (!(e instanceof MissingScopeError)) throw e;
+    // 1) Puede que la lista de permisos venga incompleta pero el acceso sí
+    //    tenga Gmail: se comprueba con una consulta mínima a Gmail.
+    if (e.accessToken && await gmailWorks(e.accessToken)) {
+      await authLog(email, true, "missing_scope en la lista (" + e.granted + "), pero Gmail responde: ok");
+      return { accessToken: e.accessToken, expiresIn: e.expiresIn };
+    }
+    // 2) Si no, una segunda ventana que pide solo el permiso de Gmail.
+    await authLog(email, true, "missing_scope (" + e.granted + "): se pide solo el permiso de Gmail");
+    return runAuthFlow(settings.clientId, { ...opts, scope: GMAIL_SCOPE });
+  }
+}
+
 async function requestToken(settings, email, interactive) {
   if (!interactive && await needsLogin(email)) throw new NeedsLoginError(email);
   try {
-    const { accessToken, expiresIn } = await runAuthFlow(settings.clientId, { interactive, loginHint: email });
+    const { accessToken, expiresIn } = await interactiveOrSilent(settings, email, interactive);
     const p = await fetchProfile(accessToken);
     if (p.email !== email) throw new Error("Se eligió otra cuenta (" + p.email + ")");
     await storeToken(email, accessToken, expiresIn);
