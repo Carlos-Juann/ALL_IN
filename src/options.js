@@ -125,24 +125,23 @@ async function init() {
 
 init();
 
-// Pide a Waterfox que busque una versión nueva solo de ALL IN. Si la hay, la
-// descarga e instala él mismo (no hace falta bajar ningún archivo) y la
-// extensión se reinicia, así que esta pestaña se cerrará.
+// Busca si hay una versión nueva de ALL IN (solo esta extensión).
 async function checkForUpdate() {
   const b = $("checkUpdate"), out = $("updateMsg");
   b.disabled = true;
   out.textContent = "Buscando…";
   try {
-    const r = await browser.runtime.requestUpdateCheck();
-    const status = Array.isArray(r) ? r[0] : (r && r.status);
-    const version = Array.isArray(r) ? r[1] && r[1].version : r && r.version;
-    if (status === "update_available") {
-      out.textContent = "Instalando la versión " + version + "… Esta pestaña se cerrará sola cuando termine.";
-      return;
+    const manifest = browser.runtime.getManifest();
+    const latest = await latestRelease(manifest.browser_specific_settings.gecko.id);
+    if (compareVersions(latest.version, manifest.version) <= 0) {
+      out.textContent = "Ya tienes la última versión (" + manifest.version + ").";
+    } else {
+      out.replaceChildren(
+        "Hay una versión nueva: " + latest.version + ". Para instalar solo ALL IN: abre Complementos " +
+        "(Ctrl+Mayús+A), entra en ALL IN y pulsa «Buscar actualizaciones». O ",
+        Object.assign(document.createElement("a"), { href: latest.update_link, textContent: "descarga el archivo" }),
+        " e instálalo desde el engranaje → Instalar complemento desde archivo.");
     }
-    out.textContent = status === "throttled"
-      ? "Waterfox pide esperar un poco antes de volver a buscar. Inténtalo en unos minutos."
-      : "Ya tienes la última versión.";
   } catch (e) {
     out.textContent = "No se pudo buscar: " + e.message;
   }

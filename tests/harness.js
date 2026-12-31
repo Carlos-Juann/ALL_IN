@@ -8,7 +8,7 @@ const LIB = fs.readFileSync(path.join(__dirname, "..", "src", "lib.js"), "utf8")
 const EXPORTS = [
   "loadSettings", "saveSettings", "addAccountInteractive", "getToken", "storeToken",
   "getStoredToken", "forgetToken", "fetchInboxPage", "modifyThreads", "parseFrom",
-  "gmailThreadUrl", "NeedsLoginError", "MissingScopeError", "GMAIL_SCOPE", "needsLogin"
+  "gmailThreadUrl", "NeedsLoginError", "MissingScopeError", "GMAIL_SCOPE", "needsLogin", "compareVersions", "latestRelease"
 ];
 
 function makeArea(data) {
