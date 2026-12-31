@@ -134,3 +134,24 @@ test("los enlaces abren el correo en su cuenta", () => {
   assert.equal(lib.gmailThreadUrl("a@gmail.com", "t1", false), "https://mail.google.com/mail/?authuser=a%40gmail.com#all/t1");
   assert.deepEqual({ ...lib.parseFrom("solo@x.com") }, { name: "solo@x.com", address: "solo@x.com" });
 });
+
+test("si la casilla de Gmail queda sin marcar, Reconectar pide solo ese permiso y basta un intento", async () => {
+  const { lib, calls, local } = load({
+    auth: u => (u.searchParams.get("scope") === MODIFY
+      ? grant("TA", "openid email profile " + MODIFY)   // segunda ventana: solo Gmail
+      : grant("T0", "openid email profile")),           // primera: casilla sin marcar
+    api: () => profile("a@gmail.com")
+  });
+  local["needLogin:a@gmail.com"] = 1;
+  const s = settings([{ email: "a@gmail.com" }]);
+  assert.equal(await lib.getToken(s, "a@gmail.com", { interactive: true }), "TA");
+  assert.equal(calls.auth.length, 2);
+  assert.equal(calls.auth[1].interactive, true);
+  assert.equal(await lib.needsLogin("a@gmail.com"), false);
+});
+
+test("si tampoco se concede en la segunda ventana, avisa con el error claro", async () => {
+  const { lib } = load({ auth: () => grant("T0", "openid email profile"), api: () => profile("a@gmail.com") });
+  await assert.rejects(lib.getToken(settings([{ email: "a@gmail.com" }]), "a@gmail.com", { interactive: true }),
+    e => e.code === "missing_scope");
+});

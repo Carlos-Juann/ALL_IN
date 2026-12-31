@@ -96,109 +96,14 @@ async function authLog(email, interactive, result) {
   } catch (e) { /* el registro nunca debe romper nada */ }
 }
 
-// ---------- Conexión permanente (código + token de renovación) ----------
-// Con el secreto de cliente, Google entrega un token de renovación: la
-// extensión pide accesos nuevos por su cuenta, sin ventanas ocultas ni
-// depender de la sesión del navegador, y sobrevive a cerrar Waterfox.
-const refreshKey = email => "refresh:" + email;
-const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
-  .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-
-async function tokenRequest(fields) {
-  const r = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams(fields).toString()
-  });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok || body.error) {
-    const err = new Error(body.error || ("Google respondió " + r.status));
-    err.code = body.error || "";
-    err.detail = body.error_description || "";
-    throw err;
-  }
-  return body;
-}
-
-async function runCodeFlow(settings, { loginHint }) {
-  const state = crypto.randomUUID();
-  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
-  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  const params = new URLSearchParams({
-    client_id: settings.clientId,
-    response_type: "code",
-    redirect_uri: redirectUrl(),
-    scope: SCOPES,
-    access_type: "offline",
-    include_granted_scopes: "true",
-    prompt: loginHint ? "consent" : "select_account consent",
-    code_challenge: challenge,
-    code_challenge_method: "S256",
-    state
-  });
-  if (loginHint) params.set("login_hint", loginHint);
-  const result = await serialAuth(() => browser.identity.launchWebAuthFlow({
-    url: "https://accounts.google.com/o/oauth2/v2/auth?" + params.toString(),
-    interactive: true
-  }));
-  const q = new URL(result).searchParams;
-  if (q.get("error")) throw new Error(q.get("error"));
-  if (q.get("state") !== state || !q.get("code")) throw new Error("Respuesta de Google no válida (state).");
-  const t = await tokenRequest({
-    client_id: settings.clientId,
-    client_secret: settings.clientSecret,
-    code: q.get("code"),
-    code_verifier: verifier,
-    redirect_uri: redirectUrl(),
-    grant_type: "authorization_code"
-  });
-  if (t.scope && !t.scope.split(/\s+/).includes(GMAIL_SCOPE)) throw new MissingScopeError();
-  return { accessToken: t.access_token, expiresIn: t.expires_in, refreshToken: t.refresh_token };
-}
-
-async function refreshAccess(settings, email) {
-  const k = refreshKey(email);
-  const rt = (await browser.storage.local.get(k))[k];
-  if (!rt || !settings.clientSecret) return null;
-  try {
-    const t = await tokenRequest({
-      client_id: settings.clientId,
-      client_secret: settings.clientSecret,
-      refresh_token: rt,
-      grant_type: "refresh_token"
-    });
-    return { accessToken: t.access_token, expiresIn: t.expires_in };
-  } catch (e) {
-    if (e.code === "invalid_grant") await browser.storage.local.remove(k); // caducó o se revocó
-    throw e;
-  }
-}
-
-async function saveRefreshToken(email, refreshToken) {
-  if (refreshToken) await browser.storage.local.set({ [refreshKey(email)]: refreshToken });
-}
-
-// Al quitar una cuenta se borra todo lo guardado de ella.
-async function forgetAccount(email) {
-  await forgetToken(email);
-  await browser.storage.local.remove([refreshKey(email), needKey(email)]);
-}
-
-// Interactivo: ventana de Google. Usa el flujo permanente si hay secreto.
-async function interactiveAuth(settings, loginHint) {
-  if (!settings.clientId) throw new Error("Falta el ID de cliente de Google. Ponlo en la configuración.");
-  if (settings.clientSecret) return runCodeFlow(settings, { loginHint });
-  return runAuthFlow(settings.clientId, { interactive: true, loginHint });
-}
-
-async function runAuthFlow(clientId, { interactive, loginHint }) {
+async function runAuthFlow(clientId, { interactive, loginHint, scope = SCOPES }) {
   if (!clientId) throw new Error("Falta el ID de cliente de Google. Ponlo en la configuración.");
   const state = crypto.randomUUID();
   const params = new URLSearchParams({
     client_id: clientId,
     response_type: "token",
     redirect_uri: redirectUrl(),
-    scope: SCOPES,
+    scope,
     include_granted_scopes: "true",
     state
   });
@@ -212,10 +117,9 @@ async function runAuthFlow(clientId, { interactive, loginHint }) {
   }));
   const hash = new URLSearchParams(new URL(result).hash.slice(1));
   if (hash.get("error")) throw new Error(hash.get("error"));
-  if (!hash.get("access_token")) throw new Error("Google no devolvió el acceso" + (interactive ? "" : " (renovación silenciosa)"));
   if (hash.get("state") !== state) throw new Error("Respuesta de Google no válida (state).");
-  const scope = hash.get("scope");
-  if (scope && !scope.split(/\s+/).includes(GMAIL_SCOPE)) throw new MissingScopeError();
+  const granted = hash.get("scope");
+  if (granted && !granted.split(/\s+/).includes(GMAIL_SCOPE)) throw new MissingScopeError();
   return { accessToken: hash.get("access_token"), expiresIn: hash.get("expires_in") };
 }
 
@@ -229,10 +133,9 @@ async function fetchProfile(accessToken) {
 
 // Añade una cuenta nueva: Google muestra el selector de cuentas.
 async function addAccountInteractive(settings) {
-  const { accessToken, expiresIn, refreshToken } = await interactiveAuth(settings, null);
+  const { accessToken, expiresIn } = await runAuthFlow(settings.clientId, { interactive: true });
   const p = await fetchProfile(accessToken);
   await storeToken(p.email, accessToken, expiresIn);
-  await saveRefreshToken(p.email, refreshToken);
   await markNeedsLogin(p.email, false);
   const existing = settings.accounts.find(a => a.email === p.email);
   if (existing) {
@@ -265,20 +168,29 @@ async function getToken(settings, email, { interactive = false } = {}) {
   return requestToken(settings, email, true);
 }
 
-async function requestToken(settings, email, interactive) {
+// En la ventana de Reconectar, Google pide los permisos con casillas y la de
+// Gmail puede quedar sin marcar (pasó con todas las cuentas el 31/12). En ese
+// caso se abre al momento una segunda ventana que pide solo el permiso de
+// Gmail, que Google muestra sin casillas.
+async function interactiveOrSilent(settings, email, interactive) {
+  const opts = { interactive, loginHint: email };
+  if (!interactive) return runAuthFlow(settings.clientId, opts);
   try {
-    let got = null;
-    // 1) Sin ventanas: con el token de renovación, si lo hay.
-    if (!interactive) got = await refreshAccess(settings, email);
-    if (!got && !interactive && await needsLogin(email)) throw new NeedsLoginError(email);
-    // 2) Ventana de Google (Reconectar) o renovación silenciosa sin secreto.
-    if (!got) got = interactive ? await interactiveAuth(settings, email)
-      : await runAuthFlow(settings.clientId, { interactive: false, loginHint: email });
-    const { accessToken, expiresIn, refreshToken } = got;
+    return await runAuthFlow(settings.clientId, opts);
+  } catch (e) {
+    if (!(e instanceof MissingScopeError)) throw e;
+    await authLog(email, true, "missing_scope: se pide solo el permiso de Gmail");
+    return runAuthFlow(settings.clientId, { ...opts, scope: GMAIL_SCOPE });
+  }
+}
+
+async function requestToken(settings, email, interactive) {
+  if (!interactive && await needsLogin(email)) throw new NeedsLoginError(email);
+  try {
+    const { accessToken, expiresIn } = await interactiveOrSilent(settings, email, interactive);
     const p = await fetchProfile(accessToken);
     if (p.email !== email) throw new Error("Se eligió otra cuenta (" + p.email + ")");
     await storeToken(email, accessToken, expiresIn);
-    await saveRefreshToken(email, refreshToken);
     await markNeedsLogin(email, false);
     await authLog(email, interactive, "ok");
     // Refresca nombre y foto por si cambiaron.
@@ -290,8 +202,7 @@ async function requestToken(settings, email, interactive) {
     }
     return accessToken;
   } catch (e) {
-    if (e instanceof NeedsLoginError) throw e;
-    await authLog(email, interactive, (e.code || e.message) + (e.detail ? ": " + e.detail : ""));
+    await authLog(email, interactive, e.code || e.message);
     if (LOGIN_ERRORS.test(e.code || e.message)) await markNeedsLogin(email, true);
     if (!interactive) throw new NeedsLoginError(email, e instanceof MissingScopeError ? e.message : null);
     throw e;
