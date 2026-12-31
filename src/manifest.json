@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ALL IN",
-  "version": "0.261230",
+  "version": "0.261231",
   "description": "Ve los recibidos de todas tus cuentas Gmail en una sola lista, con un color por cuenta.",
   "browser_specific_settings": {
     "gecko": {
@@ -18,7 +18,8 @@
   ],
   "host_permissions": [
     "https://gmail.googleapis.com/*",
-    "https://www.googleapis.com/*"
+    "https://www.googleapis.com/*",
+    "https://oauth2.googleapis.com/*"
   ],
   "background": {
     "scripts": [

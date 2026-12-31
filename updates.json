@@ -3,9 +3,9 @@
     "todos-los-recibidos@carlonchis.local": {
       "updates": [
         {
-          "version": "0.261230",
-          "update_link": "https://raw.githubusercontent.com/Carlos-Juann/ALL_IN/main/dist/all-in-0.261230.xpi",
-          "update_hash": "sha256:7c00036584fef60dab2375e8b4835929ff3160adbb5a632d717e418c7924fe19"
+          "version": "0.261231",
+          "update_link": "https://raw.githubusercontent.com/Carlos-Juann/ALL_IN/main/dist/all-in-0.261231.xpi",
+          "update_hash": "sha256:1da10d142278ac95d84a6154e9ea1c55174135c00aaf70463925a357dc05c9f8"
         }
       ]
     }

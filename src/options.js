@@ -60,8 +60,7 @@ function renderAccounts() {
 
     const del = button("Quitar", "Quitar esta cuenta", async () => {
       settings.accounts.splice(idx, 1);
-      await forgetToken(acc.email);
-      await markNeedsLogin(acc.email, false);
+      await forgetAccount(acc.email);
       await saveSettings(settings);
       renderAccounts();
     });
@@ -91,6 +90,7 @@ async function init() {
   $("checkUpdate").onclick = checkForUpdate;
   showAuthLog();
   $("clientId").value = settings.clientId;
+  $("clientSecret").value = settings.clientSecret || "";
   $("refreshMinutes").value = settings.refreshMinutes;
   renderAccounts();
 
@@ -100,8 +100,12 @@ async function init() {
   };
   $("saveClient").onclick = async () => {
     settings.clientId = $("clientId").value.trim();
+    const hadSecret = Boolean(settings.clientSecret);
+    settings.clientSecret = $("clientSecret").value.trim();
     await saveSettings(settings);
-    msg(settings.clientId ? "ID de cliente guardado." : "ID de cliente borrado.");
+    msg(settings.clientSecret && !hadSecret
+      ? "Guardado. Ahora pulsa Reconectar en cada cuenta (una sola vez) para activar la conexión permanente."
+      : "Guardado.");
   };
   $("refreshMinutes").onchange = async () => {
     settings.refreshMinutes = Math.max(1, Number($("refreshMinutes").value) || 5);

@@ -85,13 +85,15 @@ function renderNotices() {
   const toReconnect = enabledAccounts().filter(a => state[a.email]?.error instanceof NeedsLoginError);
   if (toReconnect.length > 1) {
     const n = el("div", "notice");
-    n.append(toReconnect.length + " cuentas necesitan volver a conectarse. ");
+    n.append(toReconnect.length + " cuentas necesitan volver a conectarse. En cada ventana de Google marca «Seleccionar todo» antes de continuar. ");
     const b = el("button", "", "Reconectar todas");
     b.type = "button";
     b.onclick = async () => {
       b.disabled = true;
-      for (const acc of toReconnect) await reconnect(acc);
-      b.disabled = false;
+      let ok = 0;
+      for (const acc of toReconnect) if (await reconnect(acc)) ok++;
+      $("status").textContent = "Reconectadas " + ok + " de " + toReconnect.length +
+        (ok < toReconnect.length ? ". Las que fallaron muestran el motivo arriba." : ".");
     };
     n.append(b);
     box.append(n);
