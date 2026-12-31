@@ -339,6 +339,28 @@ async function modifyThreads(settings, items, action) {
   return failed;
 }
 
+// ---------- Versiones nuevas ----------
+// Waterfox no tiene runtime.requestUpdateCheck, así que se lee updates.json
+// (el mismo archivo que usa Waterfox para actualizar solo) y se compara.
+const UPDATES_URL = "https://raw.githubusercontent.com/Carlos-Juann/ALL_IN/main/updates.json";
+
+function compareVersions(a, b) {
+  const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return Math.sign(d);
+  }
+  return 0;
+}
+
+async function latestRelease(id) {
+  const r = await fetch(UPDATES_URL + "?t=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error("GitHub respondió " + r.status);
+  const list = ((await r.json()).addons || {})[id]?.updates || [];
+  if (!list.length) throw new Error("updates.json no tiene versiones");
+  return list.reduce((best, u) => (compareVersions(u.version, best.version) > 0 ? u : best));
+}
+
 function gmailThreadUrl(email, threadId, inInbox = true) {
   return "https://mail.google.com/mail/?authuser=" + encodeURIComponent(email) +
     (inInbox ? "#inbox/" : "#all/") + threadId;
